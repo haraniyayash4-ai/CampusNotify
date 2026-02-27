@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>CampusNotify</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔔</text></svg>"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif}
+::-webkit-scrollbar{width:5px}
+::-webkit-scrollbar-thumb{background:#6c63ff44;border-radius:3px}
+select option{background:#111119;color:#eaeaf4}
+@keyframes slideIn{from{transform:translateX(60px);opacity:0}to{transform:none;opacity:1}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+"use strict";
+const {useState,useEffect,createElement:h,Fragment}=React;
+
+/* ── data ─────────────────────────────────────────────────────────── */
+const CATS=["Technical","Cultural","Sports","Workshop","Seminar","Hackathon"];
+const CCLR={Hackathon:"#f97316",Cultural:"#a855f7",Workshop:"#3b82f6",Sports:"#22c55e",Seminar:"#f59e0b",Technical:"#ef4444"};
+const EVENTS=[
+  {id:1,title:"National Hackathon 2026",cat:"Hackathon",dept:"Engineering",date:"2026-03-15",time:"9:00 AM",venue:"Innovation Hub",  cap:200,reg:142,vcap:30,vreg:18,desc:"48-hour coding marathon open to all students. Build solutions for real-world problems.",      org:"Tech Club",         img:"🚀",gp:199,vp:799},
+  {id:2,title:"Spring Cultural Fest",   cat:"Cultural", dept:"All",        date:"2026-03-22",time:"4:00 PM", venue:"Main Auditorium", cap:500,reg:389,vcap:50,vreg:31,desc:"Annual spring celebration with performances, art installations, and food festival.",        org:"Cultural Committee",img:"🎭",gp:99, vp:499},
+  {id:3,title:"AI/ML Workshop Series",  cat:"Workshop", dept:"CS",         date:"2026-03-10",time:"10:00 AM",venue:"Lab 204",         cap:60, reg:60, vcap:10,vreg:10,desc:"Hands-on workshop covering fundamentals of machine learning with Python.",                 org:"AI Society",        img:"🤖",gp:299,vp:999},
+  {id:4,title:"Cricket Tournament",     cat:"Sports",   dept:"All",        date:"2026-04-01",time:"8:00 AM", venue:"Sports Ground",   cap:300,reg:87, vcap:40,vreg:12,desc:"Three-day cricket tournament with teams from 12 colleges.",                              org:"Sports Council",    img:"🏏",gp:49, vp:299},
+  {id:5,title:"Career Seminar",         cat:"Seminar",  dept:"MBA",        date:"2026-03-18",time:"2:00 PM", venue:"Seminar Hall B",  cap:120,reg:95, vcap:20,vreg:8, desc:"Industry leaders share insights on career paths, resume building, and interview skills.",   org:"Placement Cell",   img:"💼",gp:149,vp:599},
+  {id:6,title:"Robotics Exhibition",    cat:"Technical",dept:"Engineering",date:"2026-04-05",time:"11:00 AM",venue:"Tech Block",      cap:250,reg:44, vcap:30,vreg:5, desc:"Student teams showcase their robotics projects. Open to all spectators.",                  org:"Robotics Club",    img:"🦾",gp:0,  vp:349},
+];
+const NOTIFS=[
+  {id:1,msg:"Payment confirmed – VIP Pass for National Hackathon 2026",time:"2 min ago",read:false,type:"success"},
+  {id:2,msg:"AI/ML Workshop is now full – 60/60 seats taken",          time:"1 hr ago", read:false,type:"info"},
+  {id:3,msg:"Spring Cultural Fest date changed to March 22",           time:"3 hr ago", read:true, type:"warning"},
+  {id:4,msg:"New event: Robotics Exhibition on April 5",               time:"Yesterday",read:true, type:"info"},
+];
+
+const fmt  = d=>new Date(d).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});
+const pp   = (r,c)=>Math.min(Math.round(r/c*100),100);
+const txnId= ()=>"TXN"+Date.now()+Math.random().toString(36).slice(2,7).toUpperCase();
+
+/* ── style helpers ────────────────────────────────────────────────── */
+const S={
+  card:(st)=>({background:st.card,borderRadius:18,border:`1px solid ${st.border}`}),
+  btn:(accent,sm)=>({padding:sm?"8px 16px":"12px",width:sm?"auto":"100%",background:accent,color:"#fff",border:"none",borderRadius:11,fontWeight:700,fontSize:sm?12:14,cursor:"pointer"}),
+  outBtn:(st,sm)=>({padding:sm?"8px 16px":"12px",width:sm?"auto":"100%",background:"transparent",color:st.sub,border:`1px solid ${st.border}`,borderRadius:11,fontWeight:600,fontSize:sm?12:14,cursor:"pointer"}),
+  tag:(bg,color)=>({padding:"2px 9px",borderRadius:20,background:bg,color,fontSize:10,fontWeight:700}),
+};
+
+/* ── PassBadge ────────────────────────────────────────────────────── */
+function PassBadge({type,sm}){
+  const vip=type==="vip";
+  return h("span",{style:{
+    display:"inline-flex",alignItems:"center",gap:3,
+    padding:sm?"2px 7px":"4px 12px",borderRadius:20,fontSize:sm?9:11,fontWeight:800,
+    background:vip?"linear-gradient(135deg,#f59e0b,#ef4444)":"#22c55e22",
+    color:vip?"#fff":"#22c55e",letterSpacing:.4,textTransform:"uppercase",
+    boxShadow:vip?"0 2px 8px rgba(245,158,11,.35)":"none",whiteSpace:"nowrap"
+  }},vip?"👑 VIP":"🎟️ General");
+}
+
+/* ── Input ────────────────────────────────────────────────────────── */
+function Input({label,value,onChange,placeholder="",type="text",req,st}){
+  const [f,setF]=useState(false);
+  return h("div",{style:{marginBottom:14}},
+    h("label",{style:{display:"block",color:st.sub,fontSize:11,marginBottom:5,fontWeight:700,textTransform:"uppercase",letterSpacing:.6}},
+      label, req&&h("span",{style:{color:"#ef4444"}}," *")),
+    h("input",{type,value,placeholder,
+      onChange:e=>onChange(e.target.value),
+      onFocus:()=>setF(true),onBlur:()=>setF(false),
+      style:{width:"100%",padding:"10px 13px",background:"transparent",
+        border:`1.5px solid ${f?st.accent:st.border}`,borderRadius:10,
+        color:st.txt,fontSize:13,outline:"none",transition:"border-color .2s"}})
+  );
+}
+
+/* ── Toast ────────────────────────────────────────────────────────── */
+function Toast({msg,type}){
+  const bg=type==="error"?"#ef4444":type==="warning"?"#f59e0b":type==="info"?"#3b82f6":"#22c55e";
+  const icon=type==="error"?"❌":type==="warning"?"⚠️":type==="info"?"ℹ️":"✅";
+  return h("div",{style:{position:"fixed",bottom:22,right:22,background:bg,color:"#fff",
+    padding:"12px 18px",borderRadius:12,fontWeight:600,fontSize:13,zIndex:9999,
+    boxShadow:"0 8px 30px rgba(0,0,0,.3)",maxWidth:330,animation:"slideIn .3s ease",
+    display:"flex",alignItems:"center",gap:8}},icon," ",msg);
+}
+
+/* ── Spinner ─────────────────────────────────────────────────────── */
+function Spinner({accent,border}){
+  return h("div",{style:{width:52,height:52,border:`4px solid ${border}`,borderTopColor:accent,
+    borderRadius:26,margin:"0 auto",animation:"spin 1s linear infinite"}});
+}
+
+/* ── CapBar ──────────────────────────────────────────────────────── */
+function CapBar({r,c,color,accent,border}){
+  const p=pp(r,c);
+  const clr=p>=100?"#ef4444":p>75?"#f59e0b":(color||accent);
+  return h("div",null,
+    h("div",{style:{display:"flex",justifyContent:"space-between",marginBottom:3}},
+      h("span",{style:{fontSize:9,color:"#888"}},"Seats"),
+      h("span",{style:{fontSize:9,fontWeight:700,color:clr}},""+r+"/"+c)),
+    h("div",{style:{height:3,background:border,borderRadius:2}},
+      h("div",{style:{width:p+"%",height:"100%",borderRadius:2,background:clr,transition:"width .4s"}}))
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════
+   AUTH
+═══════════════════════════════════════════════════════════ */
+function Auth({mode,setMode,onAuth,st}){
+  const [form,setForm]=useState({name:"",email:"",password:"",role:"student"});
+  const [step,setStep]=useState(1);
+  const [otp,setOtp]=useState("");
+
+  function submit(e){
+    e.preventDefault();
+    if(mode==="register"&&step===1){
+      if(!form.email.includes("@")){alert("Enter a valid email");return;}
+      setStep(2);return;
+    }
+    if(mode==="register"&&step===2){
+      if(otp!=="123456"){alert("Wrong OTP. Use 123456");return;}
+      onAuth({...form,id:Date.now()});return;
+    }
+    if(!form.email){alert("Enter email");return;}
+    onAuth({name:form.email.split("@")[0]||"User",email:form.email,
+      role:form.email.toLowerCase().includes("admin")?"admin":"student",id:1});
+  }
+
+  const DEMOS=[
+    {l:"👤 Student",  c:"#22c55e",u:{name:"Alex Student",  email:"alex@parul.ac.in",  role:"student",  id:1}},
+    {l:"🛡️ Admin",    c:"#f59e0b",u:{name:"Dr. Admin",      email:"admin@parul.ac.in", role:"admin",    id:2}},
+    {l:"🎯 Organizer",c:"#3b82f6",u:{name:"Prof. Organizer",email:"org@parul.ac.in",   role:"organizer",id:3}},
+  ];
+
+  const heading=mode==="login"?"Sign in":step===1?"Create account":"Verify email";
+
+  return h("div",{style:{minHeight:"100vh",background:st.bg,display:"flex",alignItems:"center",justifyContent:"center",padding:20}},
+    h("div",{style:{width:"100%",maxWidth:430}},
+      // logo
+      h("div",{style:{textAlign:"center",marginBottom:28}},
+        h("div",{style:{fontSize:50,marginBottom:6}},"🔔"),
+        h("h1",{style:{fontSize:26,fontWeight:800,color:st.accent,margin:0,letterSpacing:-1}},"CampusNotify"),
+        h("p",{style:{color:st.sub,margin:"5px 0 0",fontSize:12}},"University Event Notification System")
+      ),
+      // card
+      h("div",{style:{...S.card(st),padding:30,boxShadow:"0 20px 56px rgba(0,0,0,.25)"}},
+        h("h2",{style:{margin:"0 0 20px",fontSize:18,fontWeight:700,color:st.txt}},heading),
+
+        // OTP step
+        mode==="register"&&step===2?
+          h("form",{onSubmit:submit},
+            h("p",{style:{color:st.sub,fontSize:12,marginBottom:16}},
+              "OTP sent to ",h("b",{style:{color:st.txt}},form.email),". Demo: ",
+              h("b",{style:{color:st.accent}},"123456")),
+            h(Input,{label:"Enter OTP",value:otp,onChange:v=>setOtp(v),placeholder:"123456",st}),
+            h("button",{type:"submit",style:S.btn(st.accent)},"Verify & Create Account")
+          ):
+          h("form",{onSubmit:submit},
+            mode==="register"&&h(Input,{label:"Full Name",value:form.name,onChange:v=>setForm(p=>({...p,name:v})),placeholder:"Your full name",req:true,st}),
+            h(Input,{label:"Email",value:form.email,onChange:v=>setForm(p=>({...p,email:v})),placeholder:"you@paruluniversity.ac.in",req:true,st}),
+            h(Input,{label:"Password",type:"password",value:form.password,onChange:v=>setForm(p=>({...p,password:v})),placeholder:"••••••••",st}),
+            mode==="register"&&h("div",{style:{marginBottom:14}},
+              h("label",{style:{display:"block",color:st.sub,fontSize:11,marginBottom:5,fontWeight:700,textTransform:"uppercase",letterSpacing:.6}},"Role"),
+              h("select",{value:form.role,onChange:e=>setForm(p=>({...p,role:e.target.value})),
+                style:{width:"100%",padding:"9px 13px",background:st.card,border:`1px solid ${st.border}`,borderRadius:10,color:st.txt,fontSize:13,outline:"none"}},
+                h("option",{value:"student"},"Student"),
+                h("option",{value:"organizer"},"Organizer"),
+                h("option",{value:"admin"},"Admin")
+              )
+            ),
+            h("button",{type:"submit",style:S.btn(st.accent)},mode==="login"?"Sign In →":"Send OTP")
+          ),
+
+        // toggle
+        h("div",{style:{textAlign:"center",marginTop:14}},
+          h("span",{style:{color:st.sub,fontSize:12}},mode==="login"?"No account? ":"Have account? "),
+          h("button",{onClick:()=>{setMode(mode==="login"?"register":"login");setStep(1);},
+            style:{color:st.accent,background:"none",border:"none",fontSize:12,fontWeight:700,cursor:"pointer"}},
+            mode==="login"?"Register":"Sign In")
+        ),
+
+        // demo bypass
+        h("div",{style:{marginTop:16,padding:13,background:st.accent+"0e",borderRadius:12,border:`1px dashed ${st.accent}38`}},
+          h("p",{style:{color:st.sub,fontSize:10,fontWeight:700,textTransform:"uppercase",letterSpacing:.5,margin:"0 0 8px",textAlign:"center"}},"⚡ One-Click Demo Login"),
+          h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:7}},
+            ...DEMOS.map(d=>h("button",{key:d.l,type:"button",onClick:()=>onAuth(d.u),
+              style:{padding:"8px 3px",background:d.c+"1e",border:`1px solid ${d.c}38`,
+                borderRadius:9,color:d.c,fontWeight:700,fontSize:10,cursor:"pointer"}},d.l))
+          )
+        )
+      )
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TOPBAR
+═══════════════════════════════════════════════════════════ */
+function Topbar({user,unread,showNotif,setShowNotif,dark,setDark,page,setPage,onLogout,st}){
+  const nav=[{id:"home",l:"Home"},{id:"events",l:"Events"},{id:"mytickets",l:"My Tickets"},
+    ...(user.role==="admin"?[{id:"admin",l:"Admin"}]:[]),{id:"profile",l:"Profile"}];
+  return h("nav",{style:{background:st.card,borderBottom:`1px solid ${st.border}`,position:"sticky",top:0,zIndex:200}},
+    h("div",{style:{maxWidth:1200,margin:"0 auto",padding:"0 16px",display:"flex",alignItems:"center",gap:4,height:58,flexWrap:"wrap"}},
+      h("div",{style:{display:"flex",alignItems:"center",gap:6,marginRight:12}},
+        h("span",{style:{fontSize:18}},"🔔"),
+        h("span",{style:{fontWeight:800,fontSize:16,color:st.accent,letterSpacing:-.5}},"CampusNotify")
+      ),
+      ...nav.map(n=>h("button",{key:n.id,onClick:()=>setPage(n.id),
+        style:{padding:"5px 11px",borderRadius:8,border:"none",fontWeight:600,fontSize:12,cursor:"pointer",
+          background:page===n.id?st.accent+"22":"transparent",color:page===n.id?st.accent:st.sub}},n.l)),
+      h("div",{style:{flex:1}}),
+      h("button",{onClick:()=>setDark(d=>!d),
+        style:{padding:"5px 8px",borderRadius:8,border:`1px solid ${st.border}`,background:"transparent",color:st.txt,cursor:"pointer",fontSize:13}},
+        dark?"☀️":"🌙"),
+      h("button",{onClick:()=>setShowNotif(p=>!p),
+        style:{position:"relative",padding:"5px 8px",borderRadius:8,
+          border:`1px solid ${showNotif?st.accent:st.border}`,
+          background:showNotif?st.accent+"22":"transparent",color:st.txt,cursor:"pointer",fontSize:13}},
+        "🔔",
+        unread>0&&h("span",{style:{position:"absolute",top:3,right:3,width:13,height:13,background:"#ef4444",
+          borderRadius:7,fontSize:8,fontWeight:800,color:"#fff",display:"flex",alignItems:"center",justifyContent:"center"}},unread)
+      ),
+      h("div",{style:{display:"flex",alignItems:"center",gap:6}},
+        h("div",{style:{width:28,height:28,borderRadius:14,background:st.accent,display:"flex",alignItems:"center",
+          justifyContent:"center",fontWeight:800,color:"#fff",fontSize:11}},user.name[0].toUpperCase()),
+        h("button",{onClick:onLogout,style:{background:"none",border:"none",color:st.sub,cursor:"pointer",fontSize:11,fontWeight:600}},"Logout")
+      )
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════
+   NOTIF PANEL
+═══════════════════════════════════════════════════════════ */
+function NotifPanel({notifs,setNotifs,onClose,st}){
+  const icon={success:"✅",warning:"⚠️",info:"ℹ️"};
+  return h("div",{style:{position:"fixed",top:66,right:16,width:350,background:st.card,
+    border:`1px solid ${st.border}`,borderRadius:16,boxShadow:"0 20px 48px rgba(0,0,0,.35)",
+    zIndex:300,overflow:"hidden",animation:"fadeUp .2s ease"}},
+    h("div",{style:{padding:"13px 16px",borderBottom:`1px solid ${st.border}`,display:"flex",alignItems:"center",justifyContent:"space-between"}},
+      h("span",{style:{fontWeight:700,color:st.txt,fontSize:14}},"Notifications"),
+      h("div",{style:{display:"flex",gap:7}},
+        h("button",{onClick:()=>setNotifs(p=>p.map(n=>({...n,read:true}))),
+          style:{fontSize:10,color:st.accent,background:"none",border:"none",cursor:"pointer",fontWeight:600}},"Mark all read"),
+        h("button",{onClick:onClose,style:{fontSize:14,color:st.sub,background:"none",border:"none",cursor:"pointer"}},"✕")
+      )
+    ),
+    h("div",{style:{maxHeight:340,overflowY:"auto"}},
+      ...notifs.map(n=>h("div",{key:n.id,
+        onClick:()=>setNotifs(p=>p.map(x=>x.id===n.id?{...x,read:true}:x)),
+        style:{padding:"12px 16px",borderBottom:`1px solid ${st.border}`,cursor:"pointer",
+          background:n.read?"transparent":st.accent+"0c",display:"flex",gap:9,alignItems:"flex-start"}},
+        h("span",{style:{fontSize:15}},icon[n.type]||"ℹ️"),
+        h("div",{style:{flex:1}},
+          h("p",{style:{margin:0,fontSize:12,color:st.txt,lineHeight:1.5}},n.msg),
+          h("p",{style:{margin:"3px 0 0",fontSize:10,color:st.sub}},n.time)
+        ),
+        !n.read&&h("div",{style:{width:6,height:6,borderRadius:3,background:st.accent,marginTop:4,flexShrink:0}})
+      ))
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════
+   EVENT CARD
+═══════════════════════════════════════════════════════════ */
+function EvCard({ev,ticket,onClick,st}){
+  const [hov,setHov]=useState(false);
+  const cc=CCLR[ev.cat]||st.accent;
+  const tot=ev.reg+ev.vreg, cap=ev.cap+ev.vcap;
+  return h("div",{onClick,
+    onMouseEnter:()=>setHov(true),onMouseLeave:()=>setHov(false),
+    style:{...S.card(st),border:`1.5px solid ${ticket?st.accent+"77":st.border}`,overflow:"hidden",cursor:"pointer",
+      transition:"transform .15s,box-shadow .15s",
+      transform:hov?"translateY(-3px)":"none",
+      boxShadow:hov?"0 14px 36px rgba(0,0,0,.2)":"none"}},
+    // header
+    h("div",{style:{background:cc+"1a",padding:"15px 16px 12px",borderBottom:`1px solid ${st.border}`,
+      display:"flex",justifyContent:"space-between",alignItems:"flex-start"}},
+      h("div",{style:{display:"flex",alignItems:"center",gap:8}},
+        h("span",{style:{fontSize:24}},ev.img),
+        h("span",{style:S.tag(cc+"33",cc)},ev.cat)
+      ),
+      ticket&&h(PassBadge,{type:ticket.passType,sm:true})
+    ),
+    // body
+    h("div",{style:{padding:"15px 16px"}},
+      h("h3",{style:{margin:"0 0 5px",color:st.txt,fontSize:14,fontWeight:700,lineHeight:1.3}},ev.title),
+      h("div",{style:{display:"flex",gap:10,marginBottom:9,flexWrap:"wrap"}},
+        h("span",{style:{color:st.sub,fontSize:10}},"📅 "+fmt(ev.date)),
+        h("span",{style:{color:st.sub,fontSize:10}},"📍 "+ev.venue)
+      ),
+      // price pills
+      h("div",{style:{display:"flex",gap:6,marginBottom:11,flexWrap:"wrap"}},
+        h("span",{style:S.tag("#22c55e1a","#22c55e")},"🎟️ "+(ev.gp===0?"FREE":"₹"+ev.gp)),
+        h("span",{style:S.tag("#f59e0b1a","#f59e0b")},"👑 VIP ₹"+ev.vp)
+      ),
+      h(CapBar,{r:tot,c:cap,accent:st.accent,border:st.border})
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════
+   EVENT DETAIL MODAL
+═══════════════════════════════════════════════════════════ */
+function EvModal({ev,ticket,onBuyPass,onClose,st}){
+  const [sel,setSel]=useState("general");
+  const cc=CCLR[ev.cat]||st.accent;
+  const passes=[
+    {type:"general",label:"General Pass",price:ev.gp,cap:ev.cap, reg:ev.reg, color:"#22c55e",icon:"🎟️",perks:["Event Entry","Standard Seating","Event Kit"]},
+    {type:"vip",    label:"VIP Pass",    price:ev.vp,cap:ev.vcap,reg:ev.vreg,color:"#f59e0b",icon:"👑",perks:["Priority Entry","Reserved Seats","Networking + Gifts","Backstage Access"]},
+  ];
+  return h("div",{style:{position:"fixed",inset:0,background:"rgba(0,0,0,.82)",zIndex:400,
+    display:"flex",alignItems:"center",justifyContent:"center",padding:16},
+    onClick:e=>e.target===e.currentTarget&&onClose()},
+    h("div",{style:{...S.card(st),width:"100%",maxWidth:580,maxHeight:"92vh",overflowY:"auto",animation:"fadeUp .22s ease"}},
+      // hero
+      h("div",{style:{background:cc+"1e",padding:"22px 24px 16px",position:"relative"}},
+        h("button",{onClick:onClose,style:{position:"absolute",top:12,right:12,background:"rgba(0,0,0,.28)",
+          border:"none",borderRadius:7,color:"#fff",width:26,height:26,cursor:"pointer",fontSize:13}},"✕"),
+        h("div",{style:{fontSize:44,marginBottom:8}},ev.img),
+        h("div",{style:{display:"flex",gap:7,flexWrap:"wrap",marginBottom:7}},
+          h("span",{style:S.tag(cc+"44",cc)},ev.cat),
+          ticket&&h(PassBadge,{type:ticket.passType})
+        ),
+        h("h1",{style:{margin:0,fontSize:19,fontWeight:800,color:st.txt,lineHeight:1.2}},ev.title)
+      ),
+      h("div",{style:{padding:22}},
+        h("p",{style:{color:st.sub,lineHeight:1.7,marginBottom:18,fontSize:13}},ev.desc),
+        // info grid
+        h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:20}},
+          ...[["📅 Date",fmt(ev.date)],["🕐 Time",ev.time],["📍 Venue",ev.venue],["👤 Organizer",ev.org]].map(([l,v])=>
+            h("div",{key:l,style:{background:st.bg,borderRadius:9,padding:"9px 12px"}},
+              h("div",{style:{fontSize:9,color:st.sub,fontWeight:700,textTransform:"uppercase",letterSpacing:.5,marginBottom:2}},l),
+              h("div",{style:{fontSize:12,fontWeight:600,color:st.txt}},v)
+            )
+          )
+        ),
+        // already has ticket
+        ticket?
+          h("div",{style:{background:"#22c55e0e",border:"1px solid #22c55e33",borderRadius:14,padding:18,textAlign:"center"}},
+            h("div",{style:{fontSize:30,marginBottom:7}},"🎟️"),
+            h("h3",{style:{color:"#22c55e",fontWeight:800,margin:"0 0 5px"}},"You're Registered!"),
+            h(PassBadge,{type:ticket.passType}),
+            h("p",{style:{color:st.sub,fontSize:11,marginTop:8}},"Paid ₹"+ticket.price+" · Txn: "+ticket.txnId)
+          ):
+          h(Fragment,null,
+            h("h3",{style:{color:st.txt,fontSize:13,fontWeight:700,margin:"0 0 11px"}},"Choose Your Pass"),
+            h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:16}},
+              ...passes.map(p=>{
+                const full=p.reg>=p.cap, chosen=sel===p.type;
+                return h("div",{key:p.type,onClick:()=>!full&&setSel(p.type),
+                  style:{borderRadius:13,padding:13,border:`2px solid ${chosen?p.color:st.border}`,
+                    background:chosen?p.color+"11":"transparent",cursor:full?"not-allowed":"pointer",
+                    opacity:full?.45:1,transition:"all .2s",position:"relative"}},
+                  full&&h("div",{style:{position:"absolute",top:-8,left:"50%",transform:"translateX(-50%)",
+                    background:"#ef4444",color:"#fff",fontSize:8,fontWeight:800,padding:"1px 7px",borderRadius:20,whiteSpace:"nowrap"}},"SOLD OUT"),
+                  p.type==="vip"&&!full&&h("div",{style:{position:"absolute",top:-8,left:"50%",transform:"translateX(-50%)",
+                    background:"linear-gradient(135deg,#f59e0b,#ef4444)",color:"#fff",fontSize:8,fontWeight:800,padding:"1px 7px",borderRadius:20,whiteSpace:"nowrap"}},"PREMIUM"),
+                  h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:4}},
+                    h("span",{style:{fontSize:18}},p.icon),
+                    chosen&&h("span",{style:{color:p.color,fontWeight:800}},"✓")
+                  ),
+                  h("div",{style:{fontWeight:700,color:st.txt,fontSize:12,marginBottom:4}},p.label),
+                  h("div",{style:{fontSize:18,fontWeight:800,color:p.color,marginBottom:7}},p.price===0?"FREE":"₹"+p.price),
+                  ...p.perks.map(f=>h("div",{key:f,style:{display:"flex",gap:4,marginBottom:2}},
+                    h("span",{style:{color:p.color,fontSize:9}},"✓"),
+                    h("span",{style:{color:st.sub,fontSize:9}},f)
+                  )),
+                  h("div",{style:{marginTop:7}},h(CapBar,{r:p.reg,c:p.cap,color:p.color,accent:st.accent,border:st.border}))
+                );
+              })
+            ),
+            h("button",{onClick:()=>onBuyPass(ev,sel),
+              style:{width:"100%",padding:13,borderRadius:13,border:"none",fontWeight:800,fontSize:14,cursor:"pointer",
+                background:sel==="vip"?"linear-gradient(135deg,#f59e0b,#ef4444)":"linear-gradient(135deg,#6c63ff,#a855f7)",
+                color:"#fff",boxShadow:sel==="vip"?"0 4px 16px rgba(245,158,11,.4)":"0 4px 16px rgba(108,99,255,.4)"}},
+              sel==="vip"?"👑 Get VIP Pass →":"🎟️ Get General Pass →")
+          )
+      )
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PAYMENT MODAL
+═══════════════════════════════════════════════════════════ */
+function PayModal({ev,passType,user,onSuccess,onClose,st}){
+  const [step,setStep]=useState("details");
+  const [form,setForm]=useState({name:user.name,email:user.email,phone:""});
+  const [tid]=useState(txnId);
+  const isVip=passType==="vip";
+  const price=isVip?ev.vp:ev.gp;
+  const gst=Math.round(price*.18);
+  const total=price+gst;
+
+  function pay(){
+    if(!form.name||!form.email||!form.phone){alert("Fill all fields");return;}
+    if(!/^\d{10}$/.test(form.phone)){alert("Enter valid 10-digit phone number");return;}
+    setStep("processing");
+    setTimeout(()=>{
+      const ok=Math.random()>.08;
+      setStep(ok?"success":"failed");
+      if(ok) onSuccess({txnId:tid,passType,price:total,name:form.name,email:form.email,phone:form.phone});
+    },3200);
+  }
+
+  const rowInfo=[[["Attendee",form.name],["Email",form.email]],[["Venue",ev.venue],["Txn ID",tid]],[["Amount",total===0?"FREE":"₹"+total],["Status","Confirmed ✓"]]];
+
+  return h("div",{style:{position:"fixed",inset:0,background:"rgba(0,0,0,.84)",zIndex:600,
+    display:"flex",alignItems:"center",justifyContent:"center",padding:14},
+    onClick:e=>e.target===e.currentTarget&&step!=="processing"&&onClose()},
+    h("div",{style:{...S.card(st),width:"100%",maxWidth:510,maxHeight:"96vh",overflowY:"auto",animation:"fadeUp .22s ease"}},
+      // header
+      h("div",{style:{background:isVip?"linear-gradient(135deg,#f59e0b22,#ef444422)":st.accent+"18",
+        padding:"20px 22px 16px",borderBottom:`1px solid ${st.border}`}},
+        h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}},
+          h("div",null,
+            h("div",{style:{display:"flex",alignItems:"center",gap:8,marginBottom:5}},
+              h("span",{style:{fontSize:24}},ev.img), h(PassBadge,{type:passType})),
+            h("h2",{style:{color:st.txt,fontSize:16,fontWeight:800,margin:"0 0 2px"}},ev.title),
+            h("p",{style:{color:st.sub,fontSize:11,margin:0}},"📅 "+fmt(ev.date)+"  ·  📍 "+ev.venue)
+          ),
+          step!=="processing"&&h("button",{onClick:onClose,
+            style:{background:"rgba(0,0,0,.22)",border:"none",borderRadius:7,color:st.txt,width:26,height:26,cursor:"pointer",fontSize:13,flexShrink:0}},"✕")
+        )
+      ),
+
+      h("div",{style:{padding:"22px 22px"}},
+
+        /* DETAILS */
+        step==="details"&&h(Fragment,null,
+          // pass comparison mini
+          h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:9,marginBottom:20}},
+            ...[
+              {t:"general",l:"General",pr:ev.gp,c:"#22c55e",pk:["Event Entry","Standard Seating","Kit"]},
+              {t:"vip",    l:"VIP",    pr:ev.vp,c:"#f59e0b",pk:["Priority Entry","Reserved Seats","Gifts + Backstage"]},
+            ].map(p=>h("div",{key:p.t,style:{borderRadius:12,padding:12,border:`2px solid ${passType===p.t?p.c:st.border}`,background:passType===p.t?p.c+"11":"transparent"}},
+              h("div",{style:{display:"flex",justifyContent:"space-between",marginBottom:4}},
+                h("span",{style:{fontWeight:700,color:st.txt,fontSize:11}},p.l+" Pass"),
+                passType===p.t&&h("span",{style:{color:p.c}},"✓")
+              ),
+              h("div",{style:{fontSize:18,fontWeight:800,color:p.c,marginBottom:7}},p.pr===0?"FREE":"₹"+p.pr),
+              ...p.pk.map(f=>h("div",{key:f,style:{display:"flex",gap:4,marginBottom:2}},
+                h("span",{style:{color:p.c,fontSize:9}},"✓"),
+                h("span",{style:{color:st.sub,fontSize:9}},f)
+              ))
+            ))
+          ),
+          h("h3",{style:{color:st.txt,fontSize:13,fontWeight:700,margin:"0 0 12px"}},"Billing Details"),
+          h(Input,{label:"Full Name",value:form.name,onChange:v=>setForm(p=>({...p,name:v})),req:true,st}),
+          h(Input,{label:"Email",value:form.email,onChange:v=>setForm(p=>({...p,email:v})),req:true,st}),
+          h(Input,{label:"Phone (10-digit)",value:form.phone,onChange:v=>setForm(p=>({...p,phone:v})),placeholder:"9876543210",req:true,st}),
+          // breakdown
+          h("div",{style:{background:st.bg,borderRadius:11,padding:13,marginBottom:16}},
+            h("div",{style:{display:"flex",justifyContent:"space-between",marginBottom:6}},
+              h("span",{style:{color:st.sub,fontSize:12}},(isVip?"VIP":"General")+" Pass × 1"),
+              h("span",{style:{color:st.txt,fontSize:12,fontWeight:600}},price===0?"FREE":"₹"+price)
+            ),
+            price>0&&h("div",{style:{display:"flex",justifyContent:"space-between",marginBottom:6}},
+              h("span",{style:{color:st.sub,fontSize:12}},"GST (18%)"),
+              h("span",{style:{color:st.txt,fontSize:12,fontWeight:600}},"₹"+gst)
+            ),
+            h("div",{style:{height:1,background:st.border,margin:"7px 0"}}),
+            h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center"}},
+              h("span",{style:{color:st.txt,fontWeight:700,fontSize:13}},"Total"),
+              h("span",{style:{color:st.accent,fontWeight:800,fontSize:19}},total===0?"FREE":"₹"+total)
+            )
+          ),
+          // EaseBuzz badge
+          price>0&&h("div",{style:{display:"flex",alignItems:"center",justifyContent:"center",gap:7,marginBottom:13,
+            padding:"8px",background:st.bg,borderRadius:9,border:`1px solid ${st.border}`}},
+            h("span",{style:{fontSize:11,color:st.sub}},"Secured by"),
+            h("div",{style:{display:"flex",alignItems:"center",gap:5}},
+              h("div",{style:{width:22,height:22,borderRadius:6,background:"linear-gradient(135deg,#6c63ff,#a855f7)",
+                display:"flex",alignItems:"center",justifyContent:"center",fontSize:11}},"💳"),
+              h("span",{style:{fontWeight:800,fontSize:12,background:"linear-gradient(135deg,#6c63ff,#a855f7)",
+                WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent"}},"EaseBuzz")
+            ),
+            h("span",{style:{fontSize:9,color:st.sub}},"· SSL · PCI DSS")
+          ),
+          h("button",{onClick:pay,style:{width:"100%",padding:12,borderRadius:13,border:"none",fontWeight:800,fontSize:14,cursor:"pointer",
+            background:price===0?"#22c55e":"linear-gradient(135deg,#6c63ff,#a855f7)",color:"#fff",
+            boxShadow:price===0?"0 4px 14px rgba(34,197,94,.3)":"0 4px 18px rgba(108,99,255,.4)"}},
+            price===0?"🎟️ Claim Free Pass":"💳 Pay ₹"+total+" via EaseBuzz →"),
+          h("p",{style:{textAlign:"center",color:st.sub,fontSize:9,marginTop:7}},
+            "Refunds within 48 hrs · Powered by EaseBuzz Payment Gateway")
+        ),
+
+        /* PROCESSING */
+        step==="processing"&&h("div",{style:{textAlign:"center",padding:"32px 12px"}},
+          h(Spinner,{accent:st.accent,border:st.border}),
+          h("h3",{style:{color:st.txt,fontSize:17,fontWeight:700,margin:"20px 0 6px"}},"Processing Payment…"),
+          h("p",{style:{color:st.sub,fontSize:12,margin:"0 0 16px"}},"Connecting to EaseBuzz secure gateway"),
+          h("div",{style:{background:st.bg,borderRadius:9,padding:"9px 13px",display:"inline-block"}},
+            h("p",{style:{color:st.sub,fontSize:10,margin:0}},"Transaction ID: ",h("b",{style:{color:st.accent}},tid))
+          ),
+          h("div",{style:{marginTop:16,display:"flex",justifyContent:"center",gap:7,flexWrap:"wrap"}},
+            ...["UPI","Debit Card","Credit Card","Net Banking","Wallets"].map(m=>
+              h("span",{key:m,style:{fontSize:9,color:st.sub,padding:"2px 8px",borderRadius:7,
+                background:st.bg,border:`1px solid ${st.border}`}},m)
+            )
+          ),
+          h("p",{style:{color:st.sub,fontSize:9,marginTop:12}},"⚠️ Do not close this window")
+        ),
+
+        /* SUCCESS */
+        step==="success"&&h("div",{style:{textAlign:"center",padding:"8px 0"}},
+          h("div",{style:{width:64,height:64,borderRadius:32,background:"#22c55e22",
+            display:"flex",alignItems:"center",justifyContent:"center",fontSize:32,margin:"0 auto 14px"}},"✅"),
+          h("h3",{style:{color:"#22c55e",fontSize:20,fontWeight:800,margin:"0 0 5px"}},"Payment Successful!"),
+          h("p",{style:{color:st.sub,fontSize:12,margin:"0 0 18px"}},"Your "+(isVip?"VIP":"General")+" Pass is confirmed"),
+          // ticket card
+          h("div",{style:{background:st.bg,borderRadius:14,padding:16,border:`1px solid ${st.border}`,marginBottom:15,textAlign:"left",position:"relative",overflow:"hidden"}},
+            h("div",{style:{position:"absolute",top:0,left:0,right:0,height:4,
+              background:isVip?"linear-gradient(90deg,#f59e0b,#ef4444)":"#22c55e"}}),
+            h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:11}},
+              h("div",null,
+                h("div",{style:{fontSize:24,marginBottom:3}},ev.img),
+                h("div",{style:{fontWeight:800,color:st.txt,fontSize:14}},ev.title),
+                h("div",{style:{color:st.sub,fontSize:10,marginTop:2}},fmt(ev.date)+" · "+ev.time)
+              ),
+              h(PassBadge,{type:passType})
+            ),
+            h("div",{style:{borderTop:`1px dashed ${st.border}`,paddingTop:11,display:"grid",gridTemplateColumns:"1fr 1fr",gap:9}},
+              ...[["Attendee",form.name],["Email",form.email],["Venue",ev.venue],["Txn ID",tid],["Amount",total===0?"FREE":"₹"+total],["Status","Confirmed ✓"]].map(([l,v])=>
+                h("div",{key:l},
+                  h("div",{style:{fontSize:8,color:st.sub,fontWeight:700,textTransform:"uppercase",letterSpacing:.5}},l),
+                  h("div",{style:{fontSize:10,fontWeight:600,color:st.txt,marginTop:2,wordBreak:"break-all"}},v)
+                )
+              )
+            )
+          ),
+          h("p",{style:{color:st.sub,fontSize:10,marginBottom:14}},"📧 Confirmation sent to ",h("b",{style:{color:st.txt}},form.email)),
+          h("button",{onClick:onClose,style:S.btn(st.accent)},"🎉 Done – View My Tickets")
+        ),
+
+        /* FAILED */
+        step==="failed"&&h("div",{style:{textAlign:"center",padding:"8px 0"}},
+          h("div",{style:{width:64,height:64,borderRadius:32,background:"#ef444422",
+            display:"flex",alignItems:"center",justifyContent:"center",fontSize:32,margin:"0 auto 14px"}},"❌"),
+          h("h3",{style:{color:"#ef4444",fontSize:19,fontWeight:800,margin:"0 0 5px"}},"Payment Failed"),
+          h("p",{style:{color:st.sub,fontSize:12,margin:"0 0 16px"}},"Transaction could not be processed"),
+          h("div",{style:{background:st.bg,borderRadius:9,padding:11,marginBottom:15,textAlign:"left"}},
+            h("p",{style:{color:st.sub,fontSize:10,margin:0}},"Ref: ",h("b",{style:{color:st.txt}},tid)),
+            h("p",{style:{color:st.sub,fontSize:10,margin:"4px 0 0"}},"Reason: Payment declined by issuing bank")
+          ),
+          h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:9}},
+            h("button",{onClick:()=>setStep("details"),style:S.btn(st.accent,true)},"Try Again"),
+            h("button",{onClick:onClose,style:S.outBtn(st,true)},"Cancel")
+          )
+        )
+      )
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════
+   HOME
+═══════════════════════════════════════════════════════════ */
+function Home({user,events,tickets,setPage,onOpen,st}){
+  const myCount=Object.keys(tickets).length;
+  const upcoming=events.filter(e=>e.reg<e.cap||e.vreg<e.vcap).slice(0,3);
+  const stats=[
+    {l:"Total Events",v:events.length,icon:"📅",c:"#6c63ff"},
+    {l:"My Tickets",  v:myCount,      icon:"🎟️",c:"#22c55e"},
+    {l:"Upcoming",    v:upcoming.length,icon:"🔜",c:"#f59e0b"},
+    {l:"Seats Left",  v:events.reduce((a,e)=>a+(e.cap+e.vcap-e.reg-e.vreg),0),icon:"💺",c:"#3b82f6"},
+  ];
+  return h("div",null,
+    // hero
+    h("div",{style:{background:`linear-gradient(135deg,${st.accent}1e,transparent)`,borderRadius:20,
+      padding:"34px 28px",marginBottom:26,border:`1px solid ${st.accent}2e`}},
+      h("p",{style:{color:st.accent,fontWeight:700,fontSize:11,textTransform:"uppercase",letterSpacing:1,margin:"0 0 6px"}},"Welcome back 👋"),
+      h("h1",{style:{margin:"0 0 8px",fontSize:28,fontWeight:800,color:st.txt,letterSpacing:-1}},user.name),
+      h("p",{style:{color:st.sub,margin:"0 0 20px",fontSize:13}},"Discover campus events. Book General or VIP passes instantly."),
+      h("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},
+        h("button",{onClick:()=>setPage("events"),style:S.btn(st.accent,true)},"Explore Events →"),
+        myCount>0&&h("button",{onClick:()=>setPage("mytickets"),
+          style:{...S.outBtn(st,true),color:st.txt,border:`1px solid ${st.border}`}},
+          "🎟️ My Tickets ("+myCount+")")
+      )
+    ),
+    // stats
+    h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:12,marginBottom:26}},
+      ...stats.map(s=>h("div",{key:s.l,style:{...S.card(st),padding:"17px 19px",display:"flex",alignItems:"center",gap:12}},
+        h("div",{style:{width:42,height:42,borderRadius:12,background:s.c+"1e",display:"flex",alignItems:"center",justifyContent:"center",fontSize:19}},s.icon),
+        h("div",null,
+          h("div",{style:{fontSize:24,fontWeight:800,color:st.txt}},s.v),
+          h("div",{style:{fontSize:10,color:st.sub,fontWeight:600}},s.l)
+        )
+      ))
+    ),
+    // upcoming
+    h("div",null,
+      h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:13}},
+        h("h2",{style:{margin:0,fontSize:17,fontWeight:700,color:st.txt}},"Upcoming Events"),
+        h("button",{onClick:()=>setPage("events"),style:{color:st.accent,background:"none",border:"none",fontWeight:700,cursor:"pointer",fontSize:11}},"View all →")
+      ),
+      h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(280px,1fr))",gap:14}},
+        ...upcoming.map(ev=>h(EvCard,{key:ev.id,ev,ticket:tickets[ev.id],onClick:()=>onOpen(ev),st}))
+      )
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════
+   EVENTS PAGE
+═══════════════════════════════════════════════════════════ */
+function EventsPage({events,tickets,search,setSearch,filterCat,setFCat,onOpen,st}){
+  return h("div",null,
+    h("h1",{style:{margin:"0 0 20px",fontSize:24,fontWeight:800,color:st.txt,letterSpacing:-.5}},"All Events"),
+    h("div",{style:{display:"flex",gap:8,marginBottom:20,flexWrap:"wrap"}},
+      h("input",{value:search,onChange:e=>setSearch(e.target.value),placeholder:"🔍  Search events…",
+        style:{flex:1,minWidth:180,padding:"9px 13px",background:st.card,border:`1px solid ${st.border}`,
+          borderRadius:11,color:st.txt,fontSize:12,outline:"none"}}),
+      ...["All",...CATS].map(c=>h("button",{key:c,onClick:()=>setFCat(c),
+        style:{padding:"9px 12px",borderRadius:11,border:`1px solid ${filterCat===c?st.accent:st.border}`,
+          background:filterCat===c?st.accent:"transparent",color:filterCat===c?"#fff":st.sub,fontWeight:600,fontSize:11,cursor:"pointer"}},c))
+    ),
+    events.length===0?
+      h("div",{style:{textAlign:"center",padding:64,color:st.sub}},
+        h("div",{style:{fontSize:40,marginBottom:9}},"🔍"),
+        h("p",null,"No events found.")
+      ):
+      h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(290px,1fr))",gap:16}},
+        ...events.map(ev=>h(EvCard,{key:ev.id,ev,ticket:tickets[ev.id],onClick:()=>onOpen(ev),st}))
+      )
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════
+   MY TICKETS
+═══════════════════════════════════════════════════════════ */
+function MyTickets({tickets,events,st}){
+  const myEvs=events.filter(e=>tickets[e.id]);
+  return h("div",null,
+    h("h1",{style:{margin:"0 0 5px",fontSize:24,fontWeight:800,color:st.txt,letterSpacing:-.5}},"My Tickets"),
+    h("p",{style:{color:st.sub,marginBottom:24,fontSize:13}},myEvs.length+" ticket"+(myEvs.length!==1?"s":"")+" purchased"),
+    myEvs.length===0?
+      h("div",{style:{textAlign:"center",padding:64,color:st.sub}},
+        h("div",{style:{fontSize:48,marginBottom:12}},"🎟️"),
+        h("h3",{style:{color:st.txt,marginBottom:6}},"No tickets yet"),
+        h("p",{style:{fontSize:12}},"Browse events and get your passes!")
+      ):
+      h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(300px,1fr))",gap:16}},
+        ...myEvs.map(ev=>{
+          const t=tickets[ev.id], vip=t.passType==="vip";
+          return h("div",{key:ev.id,style:{...S.card(st),overflow:"hidden"}},
+            h("div",{style:{height:4,background:vip?"linear-gradient(90deg,#f59e0b,#ef4444)":"#22c55e"}}),
+            h("div",{style:{padding:17}},
+              h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:11}},
+                h("div",{style:{display:"flex",gap:8,alignItems:"center"}},
+                  h("span",{style:{fontSize:24}},ev.img),
+                  h("div",null,
+                    h("div",{style:{fontWeight:700,color:st.txt,fontSize:13}},ev.title),
+                    h("div",{style:{fontSize:10,color:st.sub,marginTop:2}},fmt(ev.date))
+                  )
+                ),
+                h(PassBadge,{type:t.passType})
+              ),
+              h("div",{style:{borderTop:`1px dashed ${st.border}`,paddingTop:11,display:"grid",gridTemplateColumns:"1fr 1fr",gap:9}},
+                ...[["Venue",ev.venue],["Time",ev.time],["Amount",t.price===0?"FREE":"₹"+t.price],["Txn ID",t.txnId]].map(([l,v])=>
+                  h("div",{key:l},
+                    h("div",{style:{fontSize:8,color:st.sub,fontWeight:700,textTransform:"uppercase",letterSpacing:.5}},l),
+                    h("div",{style:{fontSize:11,fontWeight:600,color:st.txt,marginTop:2,wordBreak:"break-all"}},v)
+                  )
+                )
+              ),
+              h("div",{style:{marginTop:11,padding:"6px 10px",background:"#22c55e0d",borderRadius:7,display:"flex",alignItems:"center",gap:5}},
+                h("span",{style:{fontSize:12}},"✅"),
+                h("span",{style:{color:"#22c55e",fontSize:11,fontWeight:600}},"Confirmed · Entry Allowed")
+              )
+            )
+          );
+        })
+      )
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════
+   ADMIN
+═══════════════════════════════════════════════════════════ */
+function AdminPage({events,setEvents,showToast,st}){
+  const [showNew,setShowNew]=useState(false);
+  const [nev,setNev]=useState({title:"",cat:"Technical",dept:"All",date:"",time:"10:00 AM",venue:"",cap:100,vcap:20,gp:199,vp:799,desc:"",img:"🎯"});
+  function add(){
+    if(!nev.title||!nev.date||!nev.venue){showToast("Fill required fields","error");return;}
+    setEvents(p=>[...p,{...nev,id:Date.now(),reg:0,vreg:0,org:"Admin"}]);
+    setShowNew(false);
+    setNev({title:"",cat:"Technical",dept:"All",date:"",time:"10:00 AM",venue:"",cap:100,vcap:20,gp:199,vp:799,desc:"",img:"🎯"});
+    showToast("Event created!");
+  }
+  const totalRev=events.reduce((a,e)=>a+(e.reg*e.gp)+(e.vreg*e.vp),0);
+  const inpRow=(label,key,type="text",placeholder="")=>h(Input,{label,value:nev[key],onChange:v=>setNev(p=>({...p,[key]:type==="number"?+v:v})),placeholder,type,st});
+
+  return h("div",null,
+    h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:22,flexWrap:"wrap",gap:10}},
+      h("div",null,
+        h("h1",{style:{margin:0,fontSize:24,fontWeight:800,color:st.txt,letterSpacing:-.5}},"Admin Dashboard"),
+        h("p",{style:{color:st.sub,margin:"3px 0 0",fontSize:12}},"Manage events, passes & revenue")
+      ),
+      h("button",{onClick:()=>setShowNew(true),style:S.btn(st.accent,true)},"+ Create Event")
+    ),
+    // stats
+    h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:11,marginBottom:26}},
+      ...[
+        {l:"Total Events",   v:events.length,i:"📅",c:"#6c63ff"},
+        {l:"General Passes", v:events.reduce((a,e)=>a+e.reg,0),i:"🎟️",c:"#22c55e"},
+        {l:"VIP Passes",     v:events.reduce((a,e)=>a+e.vreg,0),i:"👑",c:"#f59e0b"},
+        {l:"Est. Revenue",   v:"₹"+totalRev.toLocaleString("en-IN"),i:"💰",c:"#ef4444"},
+      ].map(s=>h("div",{key:s.l,style:{...S.card(st),padding:"17px 19px"}},
+        h("div",{style:{fontSize:20,marginBottom:6}},s.i),
+        h("div",{style:{fontSize:22,fontWeight:800,color:s.c}},s.v),
+        h("div",{style:{fontSize:9,color:st.sub,fontWeight:600,marginTop:2}},s.l)
+      ))
+    ),
+    // table
+    h("div",{style:{...S.card(st),overflow:"hidden"}},
+      h("div",{style:{padding:"13px 20px",borderBottom:`1px solid ${st.border}`}},
+        h("h2",{style:{margin:0,fontSize:13,fontWeight:700,color:st.txt}},"Events & Pass Management")),
+      h("div",{style:{overflowX:"auto"}},
+        h("table",{style:{width:"100%",borderCollapse:"collapse"}},
+          h("thead",null,h("tr",{style:{borderBottom:`1px solid ${st.border}`}},
+            ...["Event","Category","Date","General","VIP","Revenue",""].map(h_=>
+              h("th",{key:h_,style:{padding:"10px 12px",textAlign:"left",fontSize:9,fontWeight:700,color:st.sub,textTransform:"uppercase",letterSpacing:.5,whiteSpace:"nowrap"}},h_)
+            )
+          )),
+          h("tbody",null,...events.map(ev=>
+            h("tr",{key:ev.id,style:{borderBottom:`1px solid ${st.border}`}},
+              h("td",{style:{padding:"11px 12px"}},
+                h("div",{style:{display:"flex",alignItems:"center",gap:7}},
+                  h("span",{style:{fontSize:15}},ev.img),
+                  h("div",null,
+                    h("div",{style:{fontWeight:600,color:st.txt,fontSize:12}},ev.title),
+                    h("div",{style:{fontSize:9,color:st.sub}},ev.venue)
+                  )
+                )
+              ),
+              h("td",{style:{padding:"11px 12px"}},h("span",{style:S.tag((CCLR[ev.cat]||st.accent)+"22",CCLR[ev.cat]||st.accent)},ev.cat)),
+              h("td",{style:{padding:"11px 12px",fontSize:10,color:st.sub,whiteSpace:"nowrap"}},fmt(ev.date)),
+              h("td",{style:{padding:"11px 12px"}},
+                h("div",{style:{fontSize:11,fontWeight:600,color:st.txt}},ev.reg+"/"+ev.cap),
+                h("div",{style:{fontSize:9,color:"#22c55e"}},"₹"+(ev.gp===0?"Free":ev.gp)),
+                h("div",{style:{width:50,height:3,background:st.border,borderRadius:2,marginTop:3}},
+                  h("div",{style:{width:pp(ev.reg,ev.cap)+"%",height:"100%",borderRadius:2,background:"#22c55e"}}))
+              ),
+              h("td",{style:{padding:"11px 12px"}},
+                h("div",{style:{fontSize:11,fontWeight:600,color:st.txt}},ev.vreg+"/"+ev.vcap),
+                h("div",{style:{fontSize:9,color:"#f59e0b"}},"₹"+ev.vp),
+                h("div",{style:{width:50,height:3,background:st.border,borderRadius:2,marginTop:3}},
+                  h("div",{style:{width:pp(ev.vreg,ev.vcap)+"%",height:"100%",borderRadius:2,background:"#f59e0b"}}))
+              ),
+              h("td",{style:{padding:"11px 12px",fontSize:11,fontWeight:700,color:"#22c55e",whiteSpace:"nowrap"}},
+                "₹"+(ev.reg*ev.gp+ev.vreg*ev.vp).toLocaleString("en-IN")),
+              h("td",{style:{padding:"11px 12px"}},
+                h("button",{onClick:()=>{setEvents(p=>p.filter(e=>e.id!==ev.id));showToast("Deleted");},
+                  style:{padding:"4px 9px",background:"#ef444420",border:"none",borderRadius:6,color:"#ef4444",fontSize:9,fontWeight:600,cursor:"pointer"}},"Delete")
+              )
+            )
+          ))
+        )
+      )
+    ),
+    // create modal
+    showNew&&h("div",{style:{position:"fixed",inset:0,background:"rgba(0,0,0,.72)",zIndex:400,
+      display:"flex",alignItems:"center",justifyContent:"center",padding:14},
+      onClick:e=>e.target===e.currentTarget&&setShowNew(false)},
+      h("div",{style:{...S.card(st),padding:26,width:"100%",maxWidth:550,maxHeight:"90vh",overflowY:"auto",animation:"fadeUp .2s ease"}},
+        h("div",{style:{display:"flex",justifyContent:"space-between",marginBottom:18}},
+          h("h2",{style:{margin:0,color:st.txt,fontSize:17,fontWeight:700}},"Create New Event"),
+          h("button",{onClick:()=>setShowNew(false),style:{background:"none",border:"none",color:st.sub,fontSize:17,cursor:"pointer"}},"✕")
+        ),
+        h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}},
+          h("div",{style:{gridColumn:"1/-1"}},inpRow("Event Title","title","text","e.g. Annual Tech Summit")),
+          h("div",null,
+            h("label",{style:{display:"block",color:st.sub,fontSize:11,marginBottom:5,fontWeight:700,textTransform:"uppercase",letterSpacing:.6}},"Category"),
+            h("select",{value:nev.cat,onChange:e=>setNev(p=>({...p,cat:e.target.value})),
+              style:{width:"100%",padding:"9px 12px",background:st.bg,border:`1px solid ${st.border}`,borderRadius:10,color:st.txt,fontSize:12}},
+              ...CATS.map(c=>h("option",{key:c},c))
+            )
+          ),
+          inpRow("Department","dept","text","All"),
+          inpRow("Date","date","date"),
+          inpRow("Time","time","text","10:00 AM"),
+          h("div",{style:{gridColumn:"1/-1"}},inpRow("Venue","venue","text","e.g. Main Auditorium")),
+          inpRow("General Capacity","cap","number"),
+          inpRow("VIP Capacity","vcap","number"),
+          inpRow("General Price ₹","gp","number"),
+          inpRow("VIP Price ₹","vp","number"),
+          inpRow("Emoji","img","text","🎯"),
+          h("div",{style:{gridColumn:"1/-1"}},
+            h("label",{style:{display:"block",color:st.sub,fontSize:11,marginBottom:5,fontWeight:700,textTransform:"uppercase",letterSpacing:.6}},"Description"),
+            h("textarea",{value:nev.desc,onChange:e=>setNev(p=>({...p,desc:e.target.value})),
+              placeholder:"Event description…",
+              style:{width:"100%",padding:"9px 12px",background:"transparent",border:`1px solid ${st.border}`,
+                borderRadius:10,color:st.txt,fontSize:12,resize:"vertical",minHeight:65}})
+          )
+        ),
+        h("div",{style:{display:"flex",gap:9,marginTop:16}},
+          h("button",{onClick:()=>setShowNew(false),style:S.outBtn(st)},"Cancel"),
+          h("button",{onClick:add,style:S.btn(st.accent)},"Create Event")
+        )
+      )
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PROFILE
+═══════════════════════════════════════════════════════════ */
+function ProfilePage({user,tickets,events,st}){
+  const myEvs=events.filter(e=>tickets[e.id]);
+  return h("div",{style:{maxWidth:660,margin:"0 auto"}},
+    h("div",{style:{...S.card(st),padding:24,marginBottom:18,display:"flex",alignItems:"center",gap:16,flexWrap:"wrap"}},
+      h("div",{style:{width:66,height:66,borderRadius:33,background:st.accent,display:"flex",alignItems:"center",justifyContent:"center",fontSize:26,fontWeight:800,color:"#fff"}},user.name[0].toUpperCase()),
+      h("div",null,
+        h("h2",{style:{margin:"0 0 3px",color:st.txt,fontSize:19,fontWeight:800}},user.name),
+        h("p",{style:{margin:"0 0 7px",color:st.sub,fontSize:11}},user.email),
+        h("span",{style:S.tag(st.accent+"22",st.accent)},user.role.toUpperCase())
+      ),
+      h("div",{style:{marginLeft:"auto",textAlign:"right"}},
+        h("div",{style:{fontSize:24,fontWeight:800,color:st.txt}},myEvs.length),
+        h("div",{style:{fontSize:10,color:st.sub}},"Tickets")
+      )
+    ),
+    h("div",{style:{...S.card(st),padding:19}},
+      h("h3",{style:{margin:"0 0 13px",color:st.txt,fontSize:13,fontWeight:700}},"My Event Tickets"),
+      myEvs.length===0?
+        h("p",{style:{color:st.sub,textAlign:"center",padding:"26px 0",fontSize:12}},"No tickets purchased yet."):
+        myEvs.map(ev=>{
+          const t=tickets[ev.id];
+          return h("div",{key:ev.id,style:{display:"flex",gap:11,padding:"11px 0",borderBottom:`1px solid ${st.border}`,alignItems:"center",flexWrap:"wrap"}},
+            h("span",{style:{fontSize:19}},ev.img),
+            h("div",{style:{flex:1}},
+              h("div",{style:{fontWeight:600,color:st.txt,fontSize:12}},ev.title),
+              h("div",{style:{fontSize:9,color:st.sub,marginTop:2}},fmt(ev.date)+" · "+ev.venue)
+            ),
+            h("div",{style:{display:"flex",gap:6,alignItems:"center"}},
+              h(PassBadge,{type:t.passType,sm:true}),
+              h("span",{style:{fontSize:11,fontWeight:700,color:t.price===0?"#22c55e":st.txt}},t.price===0?"FREE":"₹"+t.price)
+            )
+          );
+        })
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════
+   ROOT APP
+═══════════════════════════════════════════════════════════ */
+function App(){
+  const [user,setUser]       = useState(null);
+  const [authMode,setMode]   = useState("login");
+  const [page,setPage]       = useState("home");
+  const [events,setEvents]   = useState(EVENTS);
+  const [notifs,setNotifs]   = useState(NOTIFS);
+  const [showN,setShowN]     = useState(false);
+  const [dark,setDark]       = useState(true);
+  const [search,setSearch]   = useState("");
+  const [fcat,setFcat]       = useState("All");
+  const [toast,setToast]     = useState(null);
+  const [tickets,setTickets] = useState({3:{passType:"general",price:299,txnId:"TXN_DEMO001",name:"Alex",email:"alex@parul.ac.in"}});
+  const [openEv,setOpenEv]   = useState(null);
+  const [payD,setPayD]       = useState(null);
+
+  function showToast(msg,type="success"){
+    setToast({msg,type});
+    setTimeout(()=>setToast(null),3400);
+  }
+  function onBuyPass(ev,passType){ setOpenEv(null); setPayD({ev,passType}); }
+  function onPaySuccess(ev,info){
+    setTickets(p=>({...p,[ev.id]:info}));
+    const vip=info.passType==="vip";
+    setEvents(p=>p.map(e=>e.id===ev.id?{...e,reg:vip?e.reg:e.reg+1,vreg:vip?e.vreg+1:e.vreg}:e));
+    setNotifs(p=>[{id:Date.now(),msg:"Payment confirmed – "+(vip?"👑 VIP":"🎟️ General")+" Pass for "+ev.title,time:"Just now",read:false,type:"success"},...p]);
+    setPayD(null);
+    showToast("🎉 "+(vip?"VIP":"General")+" Pass confirmed!");
+    setTimeout(()=>setPage("mytickets"),600);
+  }
+
+  const unread=notifs.filter(n=>!n.read).length;
+  const filtered=events.filter(e=>(fcat==="All"||e.cat===fcat)&&
+    (e.title.toLowerCase().includes(search.toLowerCase())||e.desc.toLowerCase().includes(search.toLowerCase())));
+
+  const st={
+    bg:    dark?"#09090f":"#f2f2f8",
+    card:  dark?"#111119":"#ffffff",
+    txt:   dark?"#eaeaf4":"#1a1a2e",
+    sub:   dark?"#6868a0":"#7070a0",
+    border:dark?"#1c1c2e":"#dcdcee",
+    accent:"#6c63ff",
+  };
+
+  if(!user) return h(Auth,{mode:authMode,setMode,onAuth:u=>{setUser(u);showToast("Welcome, "+u.name+"! 👋");},st});
+
+  return h("div",{style:{minHeight:"100vh",background:st.bg,color:st.txt,transition:"background .3s"}},
+    h(Topbar,{user,unread,showNotif:showN,setShowNotif:setShowN,dark,setDark,page,setPage,onLogout:()=>{setUser(null);setPage("home");},st}),
+    showN&&h(NotifPanel,{notifs,setNotifs,onClose:()=>setShowN(false),st}),
+    toast&&h(Toast,{msg:toast.msg,type:toast.type}),
+    h("main",{style:{maxWidth:1200,margin:"0 auto",padding:"24px 16px"}},
+      page==="home"     &&h(Home,      {user,events,tickets,setPage,onOpen:setOpenEv,st}),
+      page==="events"   &&h(EventsPage,{events:filtered,tickets,search,setSearch,filterCat:fcat,setFCat:setFcat,onOpen:setOpenEv,st}),
+      page==="mytickets"&&h(MyTickets, {tickets,events,st}),
+      page==="admin"    &&user.role==="admin"&&h(AdminPage,{events,setEvents,showToast,st}),
+      page==="profile"  &&h(ProfilePage,{user,tickets,events,st})
+    ),
+    openEv&&h(EvModal,{ev:openEv,ticket:tickets[openEv.id],onBuyPass,onClose:()=>setOpenEv(null),st}),
+    payD&&h(PayModal,{ev:payD.ev,passType:payD.passType,user,onSuccess:info=>onPaySuccess(payD.ev,info),onClose:()=>setPayD(null),st})
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(h(App,null));
+</script>
+</body>
+</html>
